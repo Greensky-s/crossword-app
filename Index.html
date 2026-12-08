@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko"><head><base target="_top"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{font-family:system-ui,-apple-system,'Malgun Gothic',sans-serif;color:#17213b;background:#f3f6fc}*{box-sizing:border-box}body{margin:0}header{padding:22px 24px;background:linear-gradient(115deg,#263e90,#536fcd);color:white}header h1{margin:0 0 4px;font-size:23px}header p{margin:0;opacity:.86;font-size:13px}.app{max-width:1200px;margin:20px auto;padding:0 16px}.toolbar,.panel,.summary{background:white;border:1px solid #e1e6f0;border-radius:16px;padding:17px;box-shadow:0 5px 22px #1d2c4710}.toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:12px}.field{display:grid;gap:6px;flex:1;min-width:165px}.field label{font-size:12px;font-weight:700;color:#50607e}select,input[type=text]{width:100%;border:1px solid #cbd5e4;border-radius:9px;padding:11px 12px;background:white;color:#17213b;font-size:14px}button{border:0;background:#334eb1;color:white;padding:11px 16px;border-radius:10px;font-weight:700;cursor:pointer}button.secondary{background:#edf1fc;color:#283c85}button:disabled{opacity:.5;cursor:not-allowed}.layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(290px,1fr);gap:17px;margin-top:17px}.panel h2{margin:0 0 12px;font-size:17px}.board-scroll{width:100%;overflow:auto;padding:8px 0 12px}.board{display:grid;gap:2px;width:max-content;margin:auto;background:#e2e9f5;padding:3px;border-radius:6px}.cell{width:36px;height:36px;position:relative;background:white;border:1px solid #b9c6dd;border-radius:3px}.cell.empty{background:#e2e9f5;border-color:#e2e9f5}.cell.active{background:#e5ecff;border-color:#425dcb}.cell.correct{background:#dbf6e6}.cell.wrong{background:#ffe2e2}.cell input{width:100%;height:100%;border:0;background:transparent;text-align:center;font-size:19px;font-weight:700;outline:none;text-transform:uppercase;padding:7px 0 0}.cell small{position:absolute;top:1px;left:3px;font-size:9px;font-weight:800;color:#596780;pointer-events:none}.clue-group{margin:15px 0}.clue-group h3{font-size:14px;margin:0 0 7px;color:#3550aa}.clue{width:100%;text-align:left;background:#fff;color:#27364f;padding:10px;border:1px solid #e6eaf2;margin:3px 0;border-radius:8px;font-size:13px;font-weight:500}.clue.active{background:#eef2ff;border-color:#7185d1}.clue em{font-style:normal;font-size:11px;margin-left:5px;font-weight:800}.clue .ok{color:#14854c}.clue .no{color:#b92d39}.clue .skip{color:#827b93}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}.summary{margin-top:17px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.stat{text-align:center;padding:12px 4px;background:#f3f6fd;border-radius:10px}.stat strong{display:block;font-size:23px}.stat span{font-size:12px;color:#66738a}.note{font-size:12px;line-height:1.6;color:#69788f}.message{color:#ac263b;font-size:13px;min-height:16px;padding-top:8px}.hidden{display:none}#busy{font-size:12px;color:#52649e}@media(max-width:790px){.layout{grid-template-columns:1fr}.cell{width:33px;height:33px}.cell input{font-size:17px}.app{padding:0 10px;margin-top:10px}.stats{grid-template-columns:repeat(2,1fr)}}
+</style></head><body><header><h1>가로세로 낱말퀴즈</h1><p>문제와 정답만 등록하면 가로·세로 낱말판이 자동으로 만들어집니다.</p></header>
+<main class="app"><div class="toolbar"><div class="field"><label for="quiz">퀴즈 선택</label><select id="quiz"><option>불러오는 중...</option></select></div><div class="field"><label for="nickname">학생 이름 또는 별명</label><input id="nickname" type="text" maxlength="40" placeholder="예: 1학년 3반 김OO"></div><button id="loadBtn">퀴즈 시작</button><span id="busy" aria-live="polite"></span></div><div id="msg" class="message" role="alert"></div>
+<div id="content" class="hidden"><div class="layout"><section class="panel"><h2 id="boardTitle">낱말판</h2><p class="note">문제나 칸을 클릭하면 해당 낱말이 선택됩니다. 교차하는 칸은 가로·세로가 공유합니다.</p><div class="board-scroll"><div id="board" class="board"></div></div><div class="actions"><button id="submitBtn">정답 확인 및 제출</button><button id="clearBtn" class="secondary">전체 지우기</button></div></section><section class="panel"><h2>문제 목록</h2><div class="clue-group"><h3>가로 문제</h3><div id="across"></div></div><div class="clue-group"><h3>세로 문제</h3><div id="down"></div></div></section></div><section class="summary hidden" id="result"><h2>채점 결과</h2><div class="stats"><div class="stat"><strong id="total">0</strong><span>전체</span></div><div class="stat"><strong id="correct">0</strong><span>정답</span></div><div class="stat"><strong id="wrong">0</strong><span>오답</span></div><div class="stat"><strong id="blank">0</strong><span>미응답</span></div></div><p class="note">결과는 문제를 관리하는 스프레드시트의 ‘_응답기록’ 시트에 저장됩니다. 낱말별 채점 결과는 오른쪽 문제 목록에서 확인하세요.</p></section></div></main>
+<script>
+const $=id=>document.getElementById(id);let puzzle=null,selected=null,cellInputs=new Map(),grades={};
+function fail(error){$('submitBtn').disabled=false;$('busy').textContent='';$('msg').textContent=error&&error.message?error.message:String(error)}
+function loading(t){$('busy').textContent=t;$('msg').textContent=''}
+function run(method,arg,onSuccess){if(!window.google?.script?.run){fail('이 파일은 Google Apps Script 웹앱으로 배포하여 실행해야 합니다.');return}let call=google.script.run.withSuccessHandler(onSuccess).withFailureHandler(fail);if(arg===undefined)call[method]();else call[method](arg)}
+function init(){loading('퀴즈 목록 확인 중');run('getQuizzes',undefined,list=>{$('busy').textContent='';const sel=$('quiz');sel.innerHTML='';list.forEach(v=>{const o=document.createElement('option');o.value=v.name;o.textContent=`${v.name} (${v.count}문제)`;sel.add(o)});if(!list.length)fail('스프레드시트에 문제를 입력한 시트를 만들어 주세요.')})}
+function start(){if(!$('quiz').value)return;loading('낱말판 생성 중');run('getPuzzle',$('quiz').value,p=>{puzzle=p;grades={};selected=null;cellInputs.clear();$('busy').textContent='';$('content').classList.remove('hidden');$('result').classList.add('hidden');$('boardTitle').textContent=`${p.name} · ${p.words.length}문제`;draw();if(p.words.length)choose(p.words[0].id)})}
+function draw(){
+  const board=$('board');board.innerHTML='';
+  board.style.gridTemplateColumns=`repeat(${puzzle.cols},${window.innerWidth<=790?33:36}px)`;
+  const byKey=new Map(puzzle.cells.map(c=>[`${c.row},${c.col}`,c]));
+  for(let r=0;r<puzzle.rows;r++)for(let c=0;c<puzzle.cols;c++){
+    const k=`${r},${c}`,cell=byKey.get(k),node=document.createElement('div');
+    node.className='cell'+(cell?'':' empty');node.dataset.key=k;
+    if(cell){
+      if(cell.number){const small=document.createElement('small');small.textContent=cell.number;node.appendChild(small)}
+      const input=document.createElement('input');
+      input.type='text';
+      // 한글 IME는 조합 중 여러 글자/자모가 입력되므로 maxlength를 사용하지 않습니다.
+      input.autocomplete='off';input.spellcheck=false;
+      input.setAttribute('aria-label',`${r+1}행 ${c+1}열`);
+      let composing=false, pendingCommit=null;
+      const commit=()=>{
+        const chars=Array.from(input.value.normalize('NFC').toUpperCase().replace(/[^가-힣A-Z0-9]/gu,''));
+        input.value=chars.slice(-1).join('');
+        grades={};$('result').classList.add('hidden');renderClues();
+        input.parentElement.classList.remove('correct','wrong');
+        if(input.value && document.activeElement===input)move(1);
+      };
+      input.addEventListener('focus',()=>{if(!selected||!cell.wordIds.includes(selected))choose(cell.wordIds[0]);else highlight()});
+      input.addEventListener('click',()=>{if(cell.wordIds.length>1&&selected&&cell.wordIds.includes(selected)){const idx=cell.wordIds.indexOf(selected);choose(cell.wordIds[(idx+1)%cell.wordIds.length])}});
+      input.addEventListener('compositionstart',()=>{composing=true;if(pendingCommit!==null){clearTimeout(pendingCommit);pendingCommit=null}});
+      input.addEventListener('compositionend',()=>{
+        composing=false;
+        // 일부 브라우저는 compositionend 이후 최종 input을 발생시킵니다.
+        // 동일 글자를 두 번 처리하지 않도록 다음 작업 큐에서 한 번만 확정합니다.
+        if(pendingCommit!==null)clearTimeout(pendingCommit);
+        pendingCommit=setTimeout(()=>{pendingCommit=null;commit()},0);
+      });
+      input.addEventListener('input',e=>{
+        if(composing||e.isComposing||pendingCommit!==null)return;
+        commit();
+      });
+      input.addEventListener('keydown',e=>{
+        if(composing||e.isComposing||e.key==='Process'||e.keyCode===229)return;
+        if(e.key==='Backspace'&&!input.value){move(-1);e.preventDefault()}
+        if(e.key==='ArrowRight'){navigate(r,c+1);e.preventDefault()}
+        if(e.key==='ArrowLeft'){navigate(r,c-1);e.preventDefault()}
+        if(e.key==='ArrowDown'){navigate(r+1,c);e.preventDefault()}
+        if(e.key==='ArrowUp'){navigate(r-1,c);e.preventDefault()}
+      });
+      node.appendChild(input);cellInputs.set(k,input);
+    }
+    board.appendChild(node);
+  }
+  renderClues();
+}
+function renderClues(){for(const [direction,id] of [['가로','across'],['세로','down']]){const host=$(id);host.innerHTML='';puzzle.words.filter(w=>w.direction===direction).sort((a,b)=>a.number-b.number).forEach(w=>{const btn=document.createElement('button');btn.className='clue'+(selected===w.id?' active':'');const badge=grades[w.id]==='correct'?' <em class="ok">정답</em>':grades[w.id]==='wrong'?' <em class="no">오답</em>':grades[w.id]==='blank'?' <em class="skip">미응답</em>':'';btn.innerHTML=`<b>${w.number}.</b> `;btn.appendChild(document.createTextNode(`${w.clue} (${w.length}글자)`));if(badge){const em=document.createElement('em');em.className=grades[w.id]==='correct'?'ok':grades[w.id]==='wrong'?'no':'skip';em.textContent=grades[w.id]==='correct'?'정답':grades[w.id]==='wrong'?'오답':'미응답';btn.appendChild(em)}btn.onclick=()=>{choose(w.id);cellInputs.get(`${w.row},${w.col}`)?.focus()};host.appendChild(btn)})}}
+function getKeys(w){return Array.from({length:w.length},(_,i)=>`${w.row+(w.direction==='세로'?i:0)},${w.col+(w.direction==='가로'?i:0)}`)}
+function choose(id){selected=id;highlight();renderClues()}
+function highlight(){const w=puzzle.words.find(w=>w.id===selected);const keys=new Set(w?getKeys(w):[]);document.querySelectorAll('.cell[data-key]').forEach(el=>{el.classList.toggle('active',keys.has(el.dataset.key))})}
+function move(step){const w=puzzle.words.find(w=>w.id===selected);if(!w)return;const keys=getKeys(w);const index=keys.indexOf(document.activeElement?.parentElement?.dataset?.key);const next=index+step;if(next>=0&&next<keys.length)cellInputs.get(keys[next])?.focus()}
+function navigate(r,c){cellInputs.get(`${r},${c}`)?.focus()}
+function submit(){if(!puzzle)return;const cells={};for(const [k,input] of cellInputs)cells[k]=input.value;loading('채점 및 기록 중');$('submitBtn').disabled=true;run('submitPuzzle',{sheetName:puzzle.name,nickname:$('nickname').value,cells},result=>{$('submitBtn').disabled=false;$('busy').textContent='';for(const k of Object.keys(grades))delete grades[k];result.answers.forEach(v=>grades[v.id]=v.status);for(const [key,input] of cellInputs){const associated=puzzle.words.filter(w=>getKeys(w).includes(key)).map(w=>grades[w.id]);const el=input.parentElement;el.classList.toggle('correct',associated.length>0&&associated.every(v=>v==='correct'));el.classList.toggle('wrong',associated.includes('wrong'))}for(const k of ['total','correct','wrong','blank'])$(k).textContent=result[k];$('result').classList.remove('hidden');renderClues();$('result').scrollIntoView({behavior:'smooth',block:'nearest'})})}
+function clearAll(){for(const input of cellInputs.values()){input.value='';input.parentElement.classList.remove('correct','wrong')}grades={};$('result').classList.add('hidden');renderClues()}
+$('loadBtn').onclick=start;$('submitBtn').onclick=submit;$('clearBtn').onclick=clearAll;init();
+</script></body></html>
